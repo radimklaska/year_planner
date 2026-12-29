@@ -106,6 +106,15 @@ body {
     gap: 10px;
 }
 
+/* Phones and narrow windows: wrap the controls instead of running off the screen */
+@media screen and (max-width: 1000px) {
+    .controls,
+    .cell-size-control {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+}
+
 .cell-size-control label {
     font-weight: bold;
 }
@@ -139,7 +148,9 @@ body {
     margin-top: 20px;
 }
 
+/* The --* sizes are set from the controls by calendar.js */
 .year-title {
+    font-size: var(--year-title-size);
     text-align: center;
     margin-bottom: 30px;
     font-weight: bold;
@@ -156,6 +167,8 @@ body {
 }
 
 .day-header {
+    width: var(--cell-width);
+    font-size: var(--font-size);
     border: 1px solid black;
     display: flex;
     align-items: center;
@@ -181,7 +194,9 @@ body {
     font-weight: bold;
     border: 1px solid black;
     background: white;
-    min-width: 120px;
+    font-size: var(--font-size);
+    /* Room for the longest month name ("September") */
+    min-width: calc(var(--font-size) * 7);
 }
 
 .days-grid {
@@ -191,6 +206,9 @@ body {
 }
 
 .day-cell {
+    width: var(--cell-width);
+    height: var(--cell-height);
+    font-size: var(--font-size);
     border: 1px solid black;
     display: flex;
     align-items: flex-start;
@@ -213,7 +231,8 @@ body {
 
 /* Print styles */
 @page {
-    size: A0 landscape;
+    /* A0 landscape. CSS has no "A0" keyword (A3 is the largest), so it must be in mm. */
+    size: 1189mm 841mm;
     margin: 10mm;
 }
 
@@ -229,6 +248,12 @@ body {
         min-height: 100vh;
         padding: 10mm;
         margin: 0;
+    }
+
+    /* Set by fitToPage() in calendar.js */
+    #calendar-container {
+        margin-top: 0;
+        zoom: var(--print-zoom, 1);
     }
 
     .header-row {

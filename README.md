@@ -18,10 +18,10 @@ All settings are saved automatically and remembered between sessions:
 - **Font Size**: Unified sizing for day numbers, weekday headers, and month names (1-50mm)
 - **Year Title Size**: Separate control for year heading (2-100mm)
 - **Year Title Visibility**: Toggle to show/hide the year heading
-- **All measurements in millimeters** for precise print control
+- **All measurements in millimeters**, exact in print as long as the calendar fits the page
 
 ### Print Optimization
-- Optimized for A0 landscape paper (suggested in print dialog)
+- Prints on one A0 landscape page: a calendar larger than the page is shrunk to fit, a smaller one keeps its exact size
 - Vertical centering on page
 - Weekend grey backgrounds preserved in print
 - Clean black-and-white design with grey weekend accents
@@ -46,11 +46,11 @@ Visit: `https://year-planner.klaska.net/`
    - Font size for readability
    - Year title size and visibility
 4. Click "Print" button or press Ctrl+P / Cmd+P
-5. Print dialog will suggest A0 landscape (adjustable)
+5. The page is A0 landscape. For smaller paper, save as PDF and print that scaled to fit
 
 ### Default Settings
 The calendar opens with these defaults optimized for A0 printing:
-- Cell width: 95mm
+- Cell width: 95mm (about 30mm on paper: 37 columns are shrunk to fit A0)
 - Cell height: 95mm
 - Font size: 16.5mm
 - Year title size: 70mm

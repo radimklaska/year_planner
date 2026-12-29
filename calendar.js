@@ -1,30 +1,43 @@
-// Get year from URL parameter
+// Cells per row: the most a month can need (6 empty + 31 days)
+const CELLS_PER_ROW = 37;
+
+// Printable area in mm: A0 landscape minus the @page margin and the body padding
+// (10mm + 10mm on each side, see the print styles in styles.css)
+const PRINT_WIDTH_MM = 1189 - 40;
+const PRINT_HEIGHT_MM = 841 - 40;
+
+// Get year from URL parameter; anything other than 1-9999 falls back to the current year
 function getYearFromURL() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const yearParam = urlParams.get('year');
+    const yearParam = new URLSearchParams(window.location.search).get('year');
     const currentYear = new Date().getFullYear();
 
-    if (yearParam === 'current') {
-        return currentYear;
-    } else if (yearParam === 'next') {
+    if (yearParam === 'next') {
         return currentYear + 1;
-    } else if (yearParam) {
-        return parseInt(yearParam);
     }
-    return currentYear;
+    const year = /^\d{1,4}$/.test(yearParam) ? Number(yearParam) : 0;
+    return year >= 1 ? year : currentYear;
+}
+
+// new Date(year, ...) reads years 0-99 as 1900-1999, setFullYear() does not
+function makeDate(year, month, day) {
+    const date = new Date(2000, 0, 1);
+    date.setFullYear(year, month, day);
+    return date;
 }
 
 // Get the day of week for a given date (0 = Monday, 6 = Sunday)
 function getDayOfWeek(year, month, day) {
-    const date = new Date(year, month, day);
-    const dayOfWeek = date.getDay();
-    // Convert Sunday (0) to 6, and shift others down by 1
-    return dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    return (makeDate(year, month, day).getDay() + 6) % 7;
 }
 
 // Get number of days in a month
 function getDaysInMonth(year, month) {
-    return new Date(year, month + 1, 0).getDate();
+    return makeDate(year, month + 1, 0).getDate();
+}
+
+// Saturday and Sunday columns
+function isWeekend(cellPosition) {
+    return cellPosition % 7 >= 5;
 }
 
 // Get month name
@@ -55,43 +68,20 @@ function generateMonth(year, month) {
     const firstDayOfWeek = getDayOfWeek(year, month, 1);
     const daysInMonth = getDaysInMonth(year, month);
 
-    // Add empty cells before the first day
-    for (let i = 0; i < firstDayOfWeek; i++) {
-        const emptyCell = document.createElement('div');
-        emptyCell.className = 'day-cell empty';
-        // Mark weekend columns (Saturday=5, Sunday=6)
-        if (i % 7 === 5 || i % 7 === 6) {
-            emptyCell.classList.add('weekend');
+    // Leading empty cells, the days, then trailing empty cells up to a full row
+    for (let i = 0; i < CELLS_PER_ROW; i++) {
+        const day = i - firstDayOfWeek + 1;
+        const cell = document.createElement('div');
+        cell.className = 'day-cell';
+        if (day >= 1 && day <= daysInMonth) {
+            cell.textContent = day;
+        } else {
+            cell.classList.add('empty');
         }
-        daysGrid.appendChild(emptyCell);
-    }
-
-    // Add day cells
-    for (let day = 1; day <= daysInMonth; day++) {
-        const dayCell = document.createElement('div');
-        dayCell.className = 'day-cell';
-        dayCell.textContent = day;
-        // Mark weekend columns
-        const cellPosition = firstDayOfWeek + day - 1;
-        if (cellPosition % 7 === 5 || cellPosition % 7 === 6) {
-            dayCell.classList.add('weekend');
+        if (isWeekend(i)) {
+            cell.classList.add('weekend');
         }
-        daysGrid.appendChild(dayCell);
-    }
-
-    // Add empty cells at the end to make all rows 37 cells wide
-    const totalCells = firstDayOfWeek + daysInMonth;
-    const maxCells = 37; // Maximum possible: 6 empty + 31 days
-    const remainingCells = maxCells - totalCells;
-    for (let i = 0; i < remainingCells; i++) {
-        const emptyCell = document.createElement('div');
-        emptyCell.className = 'day-cell empty';
-        // Mark weekend columns
-        const cellPosition = totalCells + i;
-        if (cellPosition % 7 === 5 || cellPosition % 7 === 6) {
-            emptyCell.classList.add('weekend');
-        }
-        daysGrid.appendChild(emptyCell);
+        daysGrid.appendChild(cell);
     }
 
     monthRow.appendChild(daysGrid);
@@ -114,13 +104,11 @@ function generateDayHeader() {
 
     const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-    // Generate exactly 37 cells (maximum possible: 6 empty + 31 days)
-    for (let i = 0; i < 37; i++) {
+    for (let i = 0; i < CELLS_PER_ROW; i++) {
         const dayHeader = document.createElement('div');
         dayHeader.className = 'day-header';
         dayHeader.textContent = dayNames[i % 7];
-        // Mark weekend columns (Saturday=5, Sunday=6)
-        if (i % 7 === 5 || i % 7 === 6) {
+        if (isWeekend(i)) {
             dayHeader.classList.add('weekend');
         }
         daysHeaderGrid.appendChild(dayHeader);
@@ -152,125 +140,73 @@ function generateCalendar(year) {
     }
 }
 
-// Apply dynamic styles
-function applyStyles(widthMM, heightMM, fontSizeMM, yearTitleSizeMM) {
-    const style = document.createElement('style');
-    style.id = 'dynamic-styles';
+// Number settings: input id -> localStorage key and the CSS variable used in styles.css
+const SIZE_SETTINGS = {
+    cellWidth: { key: 'calendarCellWidth', cssVar: '--cell-width' },
+    cellHeight: { key: 'calendarCellHeight', cssVar: '--cell-height' },
+    fontSize: { key: 'calendarFontSize', cssVar: '--font-size' },
+    yearTitleSize: { key: 'calendarYearTitleSize', cssVar: '--year-title-size' }
+};
 
-    // Remove existing dynamic style if present
-    const existing = document.getElementById('dynamic-styles');
-    if (existing) {
-        existing.remove();
-    }
+// A number within the input's min/max (an input being edited can be empty)
+function isValidSize(input, value) {
+    return value !== null && value !== '' &&
+        Number(value) >= Number(input.min) && Number(value) <= Number(input.max);
+}
 
-    // Calculate month name column width based on font size
-    // Approximate width needed for longest month name ("September")
-    const monthNameWidth = fontSizeMM * 7;
-
-    style.textContent = `
-        .day-cell {
-            width: ${widthMM}mm;
-            height: ${heightMM}mm;
-            font-size: ${fontSizeMM}mm;
-        }
-        .day-header {
-            width: ${widthMM}mm;
-            font-size: ${fontSizeMM}mm;
-        }
-        .month-name {
-            font-size: ${fontSizeMM}mm;
-            min-width: ${monthNameWidth}mm;
-        }
-        .year-title {
-            font-size: ${yearTitleSizeMM}mm;
-        }
-    `;
-
-    document.head.appendChild(style);
+// Shrink the calendar so that all of it fits on one A0 page; never enlarge it
+function fitToPage() {
+    const container = document.getElementById('calendar-container');
+    const pxPerMM = 96 / 25.4;
+    const scale = Math.min(
+        1,
+        PRINT_WIDTH_MM * pxPerMM / container.scrollWidth,
+        PRINT_HEIGHT_MM * pxPerMM / container.scrollHeight
+    );
+    // Round down, so that rounding never pushes the last column or row off the page
+    document.documentElement.style.setProperty('--print-zoom', Math.floor(scale * 1000) / 1000);
 }
 
 // Initialize
 document.addEventListener('DOMContentLoaded', function() {
     const year = getYearFromURL();
+    // Also the suggested file name for "Save as PDF"
+    document.title = `Year Planner ${year}`;
     generateCalendar(year);
 
-    // Get all control elements
-    const cellWidthInput = document.getElementById('cellWidth');
-    const cellHeightInput = document.getElementById('cellHeight');
-    const fontSizeInput = document.getElementById('fontSize');
-    const yearTitleSizeInput = document.getElementById('yearTitleSize');
-    const showYearTitleCheckbox = document.getElementById('showYearTitle');
+    // Size settings: load the saved value, then apply and save every valid change
+    for (const [id, { key, cssVar }] of Object.entries(SIZE_SETTINGS)) {
+        const input = document.getElementById(id);
+        const apply = () => document.documentElement.style.setProperty(cssVar, `${input.value}mm`);
 
-    // Load saved settings from localStorage
-    const savedWidth = localStorage.getItem('calendarCellWidth');
-    const savedHeight = localStorage.getItem('calendarCellHeight');
-    const savedFontSize = localStorage.getItem('calendarFontSize');
-    const savedYearTitleSize = localStorage.getItem('calendarYearTitleSize');
-    const savedShowYearTitle = localStorage.getItem('calendarShowYearTitle');
+        const saved = localStorage.getItem(key);
+        if (isValidSize(input, saved)) {
+            input.value = saved;
+        }
+        apply();
 
-    if (savedWidth) cellWidthInput.value = savedWidth;
-    if (savedHeight) cellHeightInput.value = savedHeight;
-    if (savedFontSize) fontSizeInput.value = savedFontSize;
-    if (savedYearTitleSize) yearTitleSizeInput.value = savedYearTitleSize;
-    if (savedShowYearTitle !== null) showYearTitleCheckbox.checked = savedShowYearTitle === 'true';
+        input.addEventListener('input', function() {
+            if (!isValidSize(input, input.value)) return;
+            apply();
+            localStorage.setItem(key, input.value);
+        });
+    }
 
-    // Apply initial styles
-    applyStyles(
-        cellWidthInput.value,
-        cellHeightInput.value,
-        fontSizeInput.value,
-        yearTitleSizeInput.value
-    );
-
-    // Apply initial year title visibility
+    // Year title visibility
     const yearTitle = document.querySelector('.year-title');
-    if (!showYearTitleCheckbox.checked) {
-        yearTitle.classList.add('hidden');
+    const showYearTitleCheckbox = document.getElementById('showYearTitle');
+    const savedShowYearTitle = localStorage.getItem('calendarShowYearTitle');
+    if (savedShowYearTitle !== null) {
+        showYearTitleCheckbox.checked = savedShowYearTitle === 'true';
     }
-
-    // Helper function to update all styles
-    function updateStyles() {
-        applyStyles(
-            cellWidthInput.value,
-            cellHeightInput.value,
-            fontSizeInput.value,
-            yearTitleSizeInput.value
-        );
-    }
-
-    // Event listeners for all controls
-    cellWidthInput.addEventListener('input', function() {
-        updateStyles();
-        localStorage.setItem('calendarCellWidth', this.value);
-    });
-
-    cellHeightInput.addEventListener('input', function() {
-        updateStyles();
-        localStorage.setItem('calendarCellHeight', this.value);
-    });
-
-    fontSizeInput.addEventListener('input', function() {
-        updateStyles();
-        localStorage.setItem('calendarFontSize', this.value);
-    });
-
-    yearTitleSizeInput.addEventListener('input', function() {
-        updateStyles();
-        localStorage.setItem('calendarYearTitleSize', this.value);
-    });
+    yearTitle.classList.toggle('hidden', !showYearTitleCheckbox.checked);
 
     showYearTitleCheckbox.addEventListener('change', function() {
-        if (this.checked) {
-            yearTitle.classList.remove('hidden');
-        } else {
-            yearTitle.classList.add('hidden');
-        }
+        yearTitle.classList.toggle('hidden', !this.checked);
         localStorage.setItem('calendarShowYearTitle', this.checked);
     });
 
-    // Set up print button
-    const printButton = document.getElementById('printButton');
-    printButton.addEventListener('click', function() {
-        window.print();
-    });
+    // Runs for the Print button and for Ctrl+P / Cmd+P
+    window.addEventListener('beforeprint', fitToPage);
+    document.getElementById('printButton').addEventListener('click', () => window.print());
 });

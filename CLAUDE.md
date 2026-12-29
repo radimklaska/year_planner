@@ -45,45 +45,22 @@ The calendar uses a unique horizontal layout:
 - URL parameter `?year=current`, `?year=next`, or `?year=NNNN` (1-9999)
 - Home page provides quick links and custom year input
 
-**Day Alignment** (calendar.js:17-23):
-- `getDayOfWeek()` returns 0=Monday through 6=Sunday
-- Empty cells position first day of month in correct column
-- Example: January 2026 starts Sunday → 6 leading empty cells
+Anything else falls back to the current year.
 
-**Month Generation** (calendar.js:39-99):
-- Each month: month name column + 37-cell days grid
-- Leading empty cells (0-6) for day alignment
-- Day cells (28-31) with numbers
-- Trailing empty cells to reach 37 total
-- Weekend cells get `.weekend` class (calendar.js:63-93)
+**Row Generation** (`calendar.js`):
+- `makeDate()` wraps `Date` because `new Date(50, ...)` means 1950; `getDayOfWeek()` returns 0=Monday through 6=Sunday
+- `generateMonth()`: month name column + `CELLS_PER_ROW` (37) cells in one loop: leading empty cells (0-6), days, trailing empty cells
+- `generateDayHeader()`: Mon-Sun repeated for the same 37 cells
+- `isWeekend(cellPosition)` decides the `.weekend` class
 
-**Header Generation** (calendar.js:101-131):
-- Repeats day names (Mon-Sun) for 37 cells
-- Weekend headers also get `.weekend` class
-- Same width as day cells for alignment
+**Settings** (`calendar.js`):
+- `SIZE_SETTINGS` maps each number input to its localStorage key and CSS variable (`--cell-width`, `--cell-height`, `--font-size`, `--year-title-size`, set on `:root`, used in `styles.css`)
+- Values that are empty or outside the input's min/max are neither applied nor saved
 
-### Key Functions (calendar.js)
-
-**Core Calendar Functions**:
-- `getYearFromURL()` - Parses URL parameter (current/next/NNNN)
-- `getDayOfWeek(year, month, day)` - Returns 0-6 where 0=Monday
-- `getDaysInMonth(year, month)` - Handles leap years
-- `getMonthName(month)` - Returns full month name
-- `generateMonth(year, month)` - Creates DOM for one month row with weekend marking
-- `generateDayHeader()` - Creates day-name header row with 37 cells
-- `generateCalendar(year)` - Orchestrates full year generation
-
-**Dynamic Styling** (calendar.js:155-190):
-- `applyStyles(widthMM, heightMM, fontSizeMM, yearTitleSizeMM)` - Injects dynamic CSS
-  - Day cells: configurable width/height/font-size
-  - Day headers: configurable width/font-size (no height)
-  - Month names: font-size + calculated min-width (fontSizeMM * 7)
-  - Year title: configurable font-size
-
-**Settings Management** (calendar.js:187-267):
-- Loads 5 settings from localStorage on page load
-- Event listeners for all controls update styles and save to localStorage
-- Settings: cellWidth, cellHeight, fontSize, yearTitleSize, showYearTitle
+**Printing**:
+- `@page` size is in mm, because CSS has no `A0` keyword (an invalid size is silently ignored and the browser prints on its default paper)
+- `fitToPage()` runs on `beforeprint` and sets `--print-zoom`, which shrinks the calendar to one A0 page and never enlarges it. Its `PRINT_*_MM` constants must match the `@page` margin and print `body` padding
+- Check a change to printing with a PDF export (Playwright `page.pdf({ preferCSSPageSize: true })`): one A0 page, all 37 columns
 
 ### User Controls
 
@@ -102,13 +79,13 @@ All controls in calendar.html with localStorage persistence:
 **Key CSS Patterns**:
 - All dimensions in millimeters for print accuracy
 - `.month-row`: Flexbox container (month-name + days-grid)
-- `.month-name`: Fixed 120px min-width (static), dynamic width (fontSizeMM * 7) for scaling
+- `.month-name`: min-width is 7x the font size
 - `.days-grid`: Flexbox with `flex-wrap: nowrap` for single-line layout
 - `.day-cell`: Fixed width/height from settings, top-right text alignment, no shrinking
 - `.weekend`: Grey background (#e0e0e0) with print color preservation
 
-**Print Optimization** (styles.css:214-242):
-- `@page`: Suggests A0 landscape, 10mm margins
+**Print Optimization** (styles.css, print styles):
+- `@page`: A0 landscape in mm, 10mm margins
 - Controls hidden during print
 - Body: Flexbox vertical centering on page
 - Weekend backgrounds preserved: `print-color-adjust: exact`
@@ -127,6 +104,6 @@ All controls in calendar.html with localStorage persistence:
 
 1. **Month name column width**: Does NOT use cell width setting, scales with font size (fontSizeMM * 7) to accommodate longest month names while keeping alignment
 2. **Day cell alignment**: `align-items: flex-start` and `justify-content: flex-end` positions day numbers in top-right corner
-3. **Weekend detection**: Uses modulo 7 on cell position (calendar.js:63, 76, 91)
+3. **Weekend detection**: Uses modulo 7 on cell position (`isWeekend()`)
 4. **localStorage keys**: calendarCellWidth, calendarCellHeight, calendarFontSize, calendarYearTitleSize, calendarShowYearTitle
 5. **Year title visibility**: Toggled via `.hidden` class (display: none)
